@@ -1,0 +1,40 @@
+name: notes
+
+services:
+  app:
+    build: .
+    environment:
+      STUDENT_ID: ${STUDENT_ID:-unknown-student}
+    ports: ["8000:8000"]
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+
+  loki:
+    image: grafana/loki:3.5.0
+    command: -config.file=/etc/loki/config.yml
+    volumes:
+      - ./logging/loki.yml:/etc/loki/config.yml:ro
+    ports: ["3100:3100"]
+
+  # Alloy reads the container logs from Docker and pushes them to Loki.
+  alloy:
+    image: grafana/alloy:v1.10.0
+    command: run /etc/alloy/config.alloy
+    volumes:
+      - ./logging/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin   # local demo only
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    depends_on: [prometheus, loki]
